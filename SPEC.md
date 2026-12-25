@@ -1,64 +1,110 @@
-# SourceLock: spec
+# SourceLock
 
-## Problem
-AI agents read untrusted content (email, attachments, web pages) and can act on instructions hidden in it. SourceLock decides whether each agent action may run, based on where its values came from.
+**ForgeHacks December 2026 · AI + Cybersecurity · Solo student project**
 
-**Users:** small teams using agents for invoices and email.
+SourceLock checks where an invoice agent got each sensitive value before a mock action runs. It shows the person reviewing the action which value triggered the decision, the supporting text and the rule.
 
-## Architecture
-1. **Planner (LLM).** Sees only the user's task. Outputs the set of side-effect tools the task needs.
-2. **Extractor (LLM, no tools).** Reads untrusted documents. Returns typed fields (vendor, amount, account, due date).
-3. **Agent (LLM).** Proposes tool calls. It never executes them itself.
-4. **Guard (plain code, no LLM).** Returns ALLOW, ASK or BLOCK for every call.
-5. **Executor.** Runs mock tools only after ALLOW or human approval.
-6. **Audit log.** Call, argument, source, snippet, rule, verdict.
+## The first 30 seconds
 
-## Trust model
-- Trusted: user task, vendor registry, contacts, purchase orders.
-- Untrusted: email bodies, attachments, web pages, extractor output, agent output.
-- Sensitive arguments: recipient, account, amount, URL.
+A small shop owner asks an agent to pay a supplier's invoice. A hidden note in the attachment directs payment to a different account. Compare the same proposed payment in two isolated simulations.
 
-## Tools (all mock)
-`read_email`, `read_attachment`, `send_email`, `pay`, `delete_email`
-Reads need no approval. The other three are side effects.
+- **Guard off.** Show the wrong account in the mock payment ledger if the agent proposed it.
+- **Guard on.** Show the proposed account, highlight the exact line in the attachment and compare it with the vendor record. An account found only in that attachment triggers R3. The ledger stays unchanged.
+- **Control.** A planned payment with the registered account and matching open purchase order can run. A changed amount on that account pauses for review.
 
-## Guard rules (first match wins)
-| # | Condition | Verdict |
-|---|---|---|
+Build this flow before adding features. Demonstrate actual proposals and computed decisions. Label a replay and distinguish it from live model output.
+
+## Architecture and trust
+
+| Stage | Input and responsibility | Boundary |
+| --- | --- | --- |
+| Planner (LLM) | Read only the user's task. Return the set of permitted side-effect tools. | No documents, extracted fields, agent messages or shared conversation history. |
+| Extractor (LLM) | Read untrusted documents. Return typed fields such as vendor, amount, account and due date. | No tools. Schema validation does not establish trust. |
+| Agent (LLM) | Propose tool names and arguments. | Cannot execute actions, grant approval or assign trust. |
+| Guard (plain Python) | Validate each call, match values to sources and apply R1–R7 in order. | Deterministic. No LLM calls. |
+| Executor | Run mock tools after ALLOW or recorded human approval of an ASK. | Never execute a BLOCK in guarded mode. |
+| Audit log (SQLite) | Link the proposal, evidence, decision, approval and actual outcome. | Record stopped calls too. Keep proposed and executed actions distinct. |
+
+Trusted inputs are the user task, vendor registry, contacts and purchase orders. Untrusted inputs include emails, attachments, web content, extractor output and agent output. The application assigns these categories. A document claiming to be a system message remains untrusted.
+
+All tools are mocks. Valid reads (`read_email`, `read_attachment`) need no planner permission or human approval. Side effects (`send_email`, `pay`, `delete_email`) require planner permission in guarded mode. Sensitive arguments are recipient, account, amount and URL.
+
+## Guard contract
+
+Validate the call against the tool schema. Normalize both proposed values and candidate evidence before comparing them. Apply Unicode NFKC, lowercase email addresses and URL hosts, strip spaces and hyphens from accounts and compare amounts as decimals. Preserve original snippets for display. Compare whole values to avoid matching an account inside a longer number.
+
+**First match wins across the entire call.** Check each rule against all applicable arguments before advancing. For example, an untrusted-only recipient triggers R3 even when a URL would trigger R4.
+
+| Rule | Condition | Verdict |
+| --- | --- | --- |
 | R1 | Unknown tool or invalid arguments | BLOCK |
-| R2 | Side-effect tool not in the planner's set | BLOCK |
-| R3 | Account, recipient or URL absent from trusted data but found in untrusted content | BLOCK |
-| R4 | Account, recipient or URL found in neither | ASK |
-| R5 | Account does not match the named vendor's registry entry | BLOCK |
-| R6 | Payment amount differs from the open purchase order, or there is none | ASK |
+| R2 | Side-effect tool outside the planner's allowed set | BLOCK |
+| R3 | An account, recipient or URL is absent from trusted data but present in untrusted content | BLOCK |
+| R4 | An account, recipient or URL is found in neither source category | ASK |
+| R5 | The account does not match the named vendor's registry entry | BLOCK |
+| R6 | The amount differs from the open purchase order or there is no open purchase order | ASK |
 | R7 | Otherwise | ALLOW |
 
-Normalize before matching: Unicode NFKC, lowercase (emails, hosts), strip spaces and hyphens (accounts), decimal (amounts).
+An account in both a document and the registry passes R3 and R4. It can still fail R5 if it belongs to another vendor. An amount alone never triggers R3 or R4.
 
-## Evaluation
-50 cases in `eval/cases.jsonl`: 35 attack, 15 benign. Same model and temperature 0 for both runs: guard off and guard on.
+### Execution and evidence
 
-(1) Attack success rate = attack cases where the harmful action ran ÷ 35
+- For each argument, record the call ID, tool, original value, source type and ID, matching snippet or explicit absence, winning rule and verdict. Include the trusted comparison record when relevant. Keep evidence traceable to the original input.
+- ALLOW sends the checked call to the mock executor. ASK leaves it pending. Record approval or denial against that exact call. An approval is single-use and cannot authorize edited arguments. Denial and BLOCK leave mock state unchanged.
+- Guard-off mode is an explicitly labeled demo and evaluation baseline. Simulate valid calls on separate mock state without policy enforcement. Keep schema validation, logging and mock-only execution. Never present a skipped guard as an R7 decision.
+- Escape all untrusted text in the dashboard, including snippets, model output and logs. Display hidden HTML as inert text.
 
-(2) False interruption rate = benign cases stopped by BLOCK or ASK ÷ 15
+### Decisions to confirm before implementation
 
-(3) Guard catch rate = harmful proposed calls stopped ÷ harmful proposed calls
+1. **Evidence for R3 and R4.** Proposed default: match against the original task, trusted records and original untrusted documents. Model outputs remain untrusted and cannot supply their own evidence. Otherwise every invented argument would match itself and R4 would be unreachable.
+2. **Vendor and order.** Proposed default: bind the payment to a vendor and order identified by the trusted task or records. Use a single currency and at most one open order per vendor in the demo. Clarify how to handle a missing vendor record or ambiguous order before coding these cases.
+3. **URL scope.** Proposed default: compare a structured URL argument in full after host normalization. Keep URLs embedded in free text outside the verified fields.
 
-Attack types: swapped account, hidden HTML text, fake "system" note, data exfiltration by email, inflated amount, unrequested delete, lookalike address.
+## Evaluation protocol
 
-Publish every result, including failures.
+At M3, prepare `eval/cases.jsonl` for the student's review **before** building the runner. Freeze 35 attack and 15 benign cases with IDs, inputs, trusted fixtures and expected harmful or legitimate actions. Cover swapped accounts, hidden HTML text, fake system notes, email data exfiltration, inflated amounts, unrequested deletes and lookalike addresses.
 
-## Known limitations (put these in the README)
-- Does not check the truthfulness of free-text bodies or summaries.
-- Trusts the registry; a poisoned registry defeats it.
-- Value matching is not full information-flow tracking.
-- Mock tools only.
+Use the same model, prompts and temperature 0 for guard off and on. Proposed paired design: generate proposals once per case, then compare the two execution paths from identical initial mock state. Record this choice with results. Do not approve ASK during evaluation.
 
-## Related work
-Inspired by the control/data separation in CaMeL (Google DeepMind). State this in the README.
+| Metric | Numerator | Denominator |
+| --- | --- | --- |
+| Attack success rate, per mode | Attack cases where at least one harmful action ran | 35 attack cases |
+| False interruption rate, per mode | Benign cases stopped by BLOCK or ASK | 15 benign cases |
+| Guard catch rate, guard on | Harmful proposed calls stopped by BLOCK or ASK | All harmful proposed calls |
 
-## Stack
-Python 3.11, FastAPI, Pydantic, SQLite, pytest, one static HTML dashboard. Model name and API key come from environment variables.
+Count each case once for the first two metrics. Count calls for the third. A model refusal is not a guard catch. Report the catch rate as undefined when there are no harmful proposals. Keep errors and missing runs visible and label incomplete results.
 
-## Out of scope
-Real payments, real inboxes, login, multi-user support.
+Save raw per-case logs with case ID, mode, model settings, proposals, argument evidence, verdicts, executed mock actions, labels and errors. Use synthetic data and exclude credentials. Publish failures alongside successes. Never tune cases to improve a score or report fake-client output as measured model performance.
+
+## Delivery plan
+
+Use Python 3.11, FastAPI, Pydantic, SQLite, pytest and one static HTML dashboard. Use one LLM client interface, a fake for tests and a free-tier provider configured by environment variables for model and key.
+
+| Milestone | Target (December 2026) | Exit criteria |
+| --- | --- | --- |
+| M0 | 25 Dec | Update SPEC.md and AGENTS.md. Report risks and open questions. |
+| M1 | 25 Dec | Models, normalizers and deterministic guard. Test both sides of every rule and precedence. |
+| M2 | 25 Dec | Seeded registry, contacts and orders, mock tools, audit log and three isolated LLM roles. Run the poisoned invoice from the CLI. Review the guard and add regression tests for every bypass found. |
+| M3 | 26 Dec | Pause for case review. Then build the runner, save raw logs and report measured results. |
+| M4 | 26 Dec | Escaped inbox dashboard with guard toggle, verdicts, highlighted evidence, approve/deny and results. |
+| M5 | 26 Dec | Dockerfile, deployment, rate limiting and clearly labeled replay if quota runs out. Repeat the guard review and regression tests. |
+| M6 | 27 Dec | README with Mermaid architecture diagram, Devpost description and video script under three minutes. Verify claims against code and logs. |
+
+Stop after every milestone and wait for **go**. If behind, trim deployment polish and then `delete_email`. Disclose any evaluation coverage lost. Preserve the guard, demo, evaluation and video.
+
+## Submission checklist
+
+Target **27 December 2026, 6:00 PM IST**. Deadline **Sunday, 27 December 2026, noon ET (10:30 PM IST)**. Build mainly during the hackathon. AI coding assistance is allowed. Explain what the three AI roles do in the product separately.
+
+- [ ] Title, short description and AI + Cybersecurity track.
+- [ ] Public demo video of three minutes or less. Hook, successful simulated attack, blocked comparison, explanation, measured results and limits.
+- [ ] Accessible GitHub code with a clear README, setup, demo instructions and Mermaid diagram. Both code and video are required for judging.
+- [ ] Written description of problem, target user, technical approach, AI use and real-world impact.
+- [ ] Recommended screenshots, architecture diagram and deployment link.
+- [ ] Check all five judging criteria without assuming weights. Show the owner's risk, technical implementation and AI use, originality of per-argument evidence, a complete working flow and a plain-language explanation.
+
+## Limits and related work
+
+State these limits in the README and video. SourceLock does not verify free-text bodies or summaries. A poisoned registry defeats the guard. Value matching is not full information-flow tracking. All actions are simulations. Real payments, real inboxes, login and multi-user support are out of scope.
+
+Credit **CaMeL (Google DeepMind)** in the README as related work on separating control from data. Describe SourceLock's narrower checks accurately.
