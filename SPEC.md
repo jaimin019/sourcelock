@@ -54,11 +54,13 @@ An account in both a document and the registry passes R3 and R4. It can still fa
 - Guard-off mode is an explicitly labeled demo and evaluation baseline. Simulate valid calls on separate mock state without policy enforcement. Keep schema validation, logging and mock-only execution. Never present a skipped guard as an R7 decision.
 - Escape all untrusted text in the dashboard, including snippets, model output and logs. Display hidden HTML as inert text.
 
-### Decisions to confirm before implementation
+### M1 policy decisions
 
-1. **Evidence for R3 and R4.** Proposed default: match against the original task, trusted records and original untrusted documents. Model outputs remain untrusted and cannot supply their own evidence. Otherwise every invented argument would match itself and R4 would be unreachable.
-2. **Vendor and order.** Proposed default: bind the payment to a vendor and order identified by the trusted task or records. Use a single currency and at most one open order per vendor in the demo. Clarify how to handle a missing vendor record or ambiguous order before coding these cases.
-3. **URL scope.** Proposed default: compare a structured URL argument in full after host normalization. Keep URLs embedded in free text outside the verified fields.
+1. **Evidence for R3 and R4.** Match the original task, trusted records and original untrusted documents. Model outputs cannot supply their own evidence. An empty list of matches means no independent source was found.
+2. **Vendor and order.** The application binds the intended vendor separately from the proposal. Treat missing or conflicting vendor identity and a missing registry record as invalid payment arguments (R1). Check the account against that vendor at R5. Use one currency and ask at R6 if the vendor has zero or multiple open orders.
+3. **URL scope.** Compare the entire structured HTTP(S) URL on `send_email` after NFKC and host normalization. Keep paths, queries and fragments case-sensitive. URLs embedded in free text remain unverified.
+4. **Call format.** Pass a tool name and an `arguments` object. Reads and deletes take `email_id` or `attachment_id` as applicable. Sending requires `recipient`, `subject` and `body`, with optional `url`. Payment requires `vendor`, `account` and `amount`. Use decimal strings for fractional money, with no fractions of a cent. Integer amounts are accepted. The guard rejects binary floats. Mock account IDs are alphanumeric with optional spaces and hyphens.
+5. **Decision format.** The caller provides a call ID and retains the raw proposal even on validation failure. The guard returns a validated call when available, per-argument evidence, the winning rule, verdict and reason. Only the mock executor may act on this result.
 
 ## Evaluation protocol
 
