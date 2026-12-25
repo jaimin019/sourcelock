@@ -434,3 +434,37 @@ def test_url_preserves_port_and_path_on_ipv6_host():
         task="Send the link https://[2001:db8::1]:8080/A",
     )
     assert result.call.arguments.url == "https://[2001:db8::1]:8080/A"
+
+
+def test_raw_json_money_keeps_exact_decimal_value():
+    import json
+
+    wire = '{"tool":"pay","arguments":{"vendor":"Atlas","account":"001234","amount":120.50}}'
+    result = check(
+        json.loads(wire, parse_float=Decimal),
+        "R7",
+        "ALLOW",
+        orders=[{"id": "P1", "vendor": "Atlas", "amount": "120.50"}],
+    )
+    assert evidence(result, "amount").original == "120.50"
+
+
+def test_float_rejection_explains_how_to_fix_the_proposal():
+    result = check(payment(amount=120.5), "R1", "BLOCK")
+    assert result.argument == "amount"
+    assert "decimal string" in result.reason
+
+
+def test_vendor_swap_is_distinguishable_from_missing_vendor_record():
+    swap = check(payment(vendor="Birch", account="555888"), "R1", "BLOCK")
+    missing = check(payment(), "R1", "BLOCK", registry=[])
+    assert "does not match" in swap.reason
+    assert "registry" in missing.reason
+
+
+def test_matching_subject_and_body_are_still_unverified():
+    result = check(message(), "R7", "ALLOW", task="Receipt: Thank you")
+    for field in ("subject", "body"):
+        assert evidence(result, field).matches
+        assert evidence(result, field).policy_input is False
+    assert evidence(result, "recipient").policy_input is True

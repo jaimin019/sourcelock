@@ -27,12 +27,15 @@ def evaluate(proposal: object, context: Context, *, call_id: str) -> Decision:
         argument = (
             location[2] if len(location) > 2 and isinstance(location[2], str) else None
         )
+        reason = "Invalid tool or arguments: " + error["type"]
+        if argument == "amount" and error["type"] != "extra_forbidden":
+            reason = "Use a positive amount in whole cents, with a decimal string for fractional money"
         return Decision(
             call_id=call_id,
             call=None,
             rule="R1",
             verdict="BLOCK",
-            reason="Invalid tool or arguments: " + error["type"],
+            reason=reason,
             argument=argument,
         )
 
@@ -58,12 +61,20 @@ def evaluate(proposal: object, context: Context, *, call_id: str) -> Decision:
             argument=argument,
         )
 
-    if isinstance(call, PayCall) and (
-        vendor is None or nfkc(call.arguments.vendor) != nfkc(vendor.name)
-    ):
-        return decide(
-            "R1", "BLOCK", "Payment requires the intended registered vendor", "vendor"
-        )
+    if isinstance(call, PayCall):
+        if context.intended_vendor is None:
+            return decide("R1", "BLOCK", "No intended vendor was specified", "vendor")
+        if vendor is None:
+            return decide(
+                "R1", "BLOCK", "Intended vendor is missing from the registry", "vendor"
+            )
+        if nfkc(call.arguments.vendor) != nfkc(vendor.name):
+            return decide(
+                "R1",
+                "BLOCK",
+                "Proposed vendor does not match the intended vendor",
+                "vendor",
+            )
 
     if (
         call.tool not in {"read_email", "read_attachment"}

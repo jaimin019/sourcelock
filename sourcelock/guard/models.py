@@ -120,7 +120,9 @@ class Message(Record):
 class Payment(Record):
     vendor: Name
     account: Account
-    amount: Money
+    amount: Money = Field(
+        description="Use a positive decimal string for fractional money, e.g. 120.50 in quotes."
+    )
 
 
 class EmailCall(Record):
@@ -162,6 +164,7 @@ class Source(Record):
 class Evidence(Record):
     argument: str
     original: str
+    policy_input: bool
     matches: tuple[Source, ...] = ()
     comparison: tuple[Source, ...] = ()
 

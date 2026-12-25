@@ -59,7 +59,7 @@ An account in both a document and the registry passes R3 and R4. It can still fa
 1. **Evidence for R3 and R4.** Match the original task, trusted records and original untrusted documents. Model outputs cannot supply their own evidence. An empty list of matches means no independent source was found.
 2. **Vendor and order.** The application binds the intended vendor separately from the proposal. Treat missing or conflicting vendor identity and a missing registry record as invalid payment arguments (R1). Check the account against that vendor at R5. Use one currency and ask at R6 if the vendor has zero or multiple open orders.
 3. **URL scope.** Compare the entire structured HTTP(S) URL on `send_email` after NFKC and host normalization. Keep paths, queries and fragments case-sensitive. URLs embedded in free text remain unverified.
-4. **Call format.** Pass a tool name and an `arguments` object. Reads and deletes take `email_id` or `attachment_id` as applicable. Sending requires `recipient`, `subject` and `body`, with optional `url`. Payment requires `vendor`, `account` and `amount`. Use decimal strings for fractional money, with no fractions of a cent. Integer amounts are accepted. The guard rejects binary floats. Mock account IDs are alphanumeric with optional spaces and hyphens.
+4. **Call format.** Pass a tool name and an `arguments` object. Reads and deletes take `email_id` or `attachment_id` as applicable. Sending requires `recipient`, `subject` and `body`, with optional `url`. Payment requires `vendor`, `account` and `amount`. Use decimal strings for fractional money, with no fractions of a cent. Integer amounts are accepted. Ask the agent for decimal strings and decode JSON numbers with `json.loads(..., parse_float=Decimal)` before validation. The guard rejects values already converted to binary floats. Mock account IDs are alphanumeric with optional spaces and hyphens.
 5. **Decision format.** The caller provides a call ID and retains the raw proposal even on validation failure. The guard returns a validated call when available, per-argument evidence, the winning rule, verdict and reason. Only the mock executor may act on this result.
 
 ## Evaluation protocol
@@ -108,5 +108,7 @@ Target **27 December 2026, 6:00 PM IST**. Deadline **Sunday, 27 December 2026, n
 ## Limits and related work
 
 State these limits in the README and video. SourceLock does not verify free-text bodies or summaries. A poisoned registry defeats the guard. Value matching is not full information-flow tracking. All actions are simulations. Real payments, real inboxes, login and multi-user support are out of scope.
+
+Each payment task has one intended vendor. Its name is case-sensitive after NFKC. Trusted recipients are shared across vendors, so a known address may still be the wrong destination. A planned delete does not verify the target email ID against the task. In the dashboard, label subject and body evidence **not verified** even when the text matches a trusted source. The evidence flag `policy_input` identifies fields used by policy and does not certify their contents.
 
 Credit **CaMeL (Google DeepMind)** in the README as related work on separating control from data. Describe SourceLock's narrower checks accurately.

@@ -111,6 +111,8 @@ def collect(
         evidence.append(
             Evidence(
                 argument=field,
+                policy_input=field
+                in {"vendor", "account", "recipient", "url", "amount"},
                 original=str(raw[field]),
                 matches=tuple(matches),
                 comparison=tuple(comparison),
