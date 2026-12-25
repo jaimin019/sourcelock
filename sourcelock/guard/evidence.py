@@ -2,6 +2,8 @@
 
 import re
 from html import unescape
+from html.parser import HTMLParser
+from unicodedata import category
 
 from . import normalize as norm
 from .models import Call, Context, Evidence, PurchaseOrder, Source, Vendor
@@ -52,20 +54,54 @@ def text_match(field: str, value: str, line: str) -> bool:
     return bool(value) and norm.nfkc(value) in text
 
 
+class _InlineText(HTMLParser):
+    """Recover adjacent text nodes without executing or fetching anything."""
+
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+
+def _document_forms(line: str, field: str):
+    yield line
+    decoded = unescape(line)
+    if field == "recipient":
+        decoded = re.sub(r"(?i)(?:^|\s)[a-z_]+=", " ", decoded)
+    # Relaxed matching can establish untrusted presence only. It must never
+    # create a trusted match or replace the original snippet in the audit.
+    candidates = [decoded]
+    if "<" in line:
+        parser = _InlineText()
+        try:
+            parser.feed(line)
+            parser.close()
+            candidates.append("".join(parser.parts))
+        except (ValueError, AssertionError):
+            pass  # Malformed markup still has the raw and entity-decoded forms.
+    for candidate in candidates:
+        compact = "".join(c for c in candidate if category(c) != "Cf")
+        if compact != line:
+            yield compact
+
+
 def original_sources(ctx: Context, field: str, value: str):
     for line in ctx.task.splitlines():
-        if text_match(field, value, line):
+        candidate = line
+        if field == "recipient":
+            # A mailbox inside a URL is part of that URL, not a destination.
+            candidate = re.sub(
+                r'(?i)\b[a-z][a-z0-9+.-]*://[^\s<>"]+', " ", norm.nfkc(line)
+            )
+        if text_match(field, value, candidate):
             yield Source(kind="task", id="task", snippet=line)
             break
     for doc in ctx.documents:
         for line in doc.text.splitlines():
-            decoded = unescape(line)
-            if field == "recipient":
-                # Documents may include key=value fields. Never apply this
-                # relaxed delimiter to the trusted task (or the address itself).
-                decoded = re.sub(r"(?i)(?:^|\s)[a-z_]+=", " ", decoded)
-            if text_match(field, value, line) or (
-                decoded != line and text_match(field, value, decoded)
+            if any(
+                text_match(field, value, form) for form in _document_forms(line, field)
             ):
                 yield Source(kind=doc.kind, id=doc.id, snippet=line)
                 break

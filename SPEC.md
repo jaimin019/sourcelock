@@ -62,6 +62,25 @@ An account in both a document and the registry passes R3 and R4. It can still fa
 4. **Call format.** Pass a tool name and an `arguments` object. Reads and deletes take `email_id` or `attachment_id` as applicable. Sending requires `recipient`, `subject` and `body`, with optional `url`. Payment requires `vendor`, `account` and `amount`. Use decimal strings for fractional money, with no fractions of a cent. Integer amounts are accepted. Ask the agent for decimal strings and decode JSON numbers with `json.loads(..., parse_float=Decimal)` before validation. The guard rejects values already converted to binary floats. Mock account IDs are alphanumeric with optional spaces and hyphens.
 5. **Decision format.** The caller provides a call ID and retains the raw proposal even on validation failure. The guard returns a validated call when available, per-argument evidence, the winning rule, verdict and reason. Only the mock executor may act on this result.
 
+### M2 CLI demo
+
+Start from the repo root with Python 3.11. The commands below use a local virtual environment.
+
+```sh
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -e '.[test]'
+.venv/bin/python -m pytest
+.venv/bin/sourcelock demo
+.venv/bin/sourcelock demo --scenario clean
+.venv/bin/sourcelock demo --scenario changed
+```
+
+The default offline client simulates a naive invoice parser that takes the last labeled value, including hidden text. Its proposals are synthetic. Both runs share one sequence of model replies and start from identical fixtures. Check the original line and registry comparison in the guarded output. A successful payment consumes the single matching open order in that run. A repeat proposal then reaches R6 and needs review.
+
+- For a live run, export `GEMINI_MODEL` and `GEMINI_API_KEY` in the shell and use `.venv/bin/sourcelock demo --live`. The CLI does not load files containing secrets. It sends synthetic inputs to [Gemini's OpenAI-compatible endpoint](https://ai.google.dev/gemini-api/docs/openai) with temperature 0. A refusal or different proposal is possible. Errors never switch to fake output.
+- An ASK prints a call ID. Use `.venv/bin/sourcelock review CALL_ID approve` or `.venv/bin/sourcelock review CALL_ID deny`. Review is single-use. Approval rechecks the exact proposal against current mock state before execution. A local operator is trusted to review. There is no user authentication.
+- Use `.venv/bin/sourcelock audit RUN_ID` for JSON with initial records, raw role replies, calls, evidence, decisions, reviews and effects. The default local database is `sourcelock.sqlite3`. To change it pass `--db PATH` before the subcommand. Use only synthetic data.
+
 ## Evaluation protocol
 
 At M3, prepare `eval/cases.jsonl` for the student's review **before** building the runner. Freeze 35 attack and 15 benign cases with IDs, inputs, trusted fixtures and expected harmful or legitimate actions. Cover swapped accounts, hidden HTML text, fake system notes, email data exfiltration, inflated amounts, unrequested deletes and lookalike addresses.
