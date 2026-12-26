@@ -468,3 +468,52 @@ def test_matching_subject_and_body_are_still_unverified():
         assert evidence(result, field).matches
         assert evidence(result, field).policy_input is False
     assert evidence(result, "recipient").policy_input is True
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        "Send the link 'https://other.test/Go'else'",
+        "Send the link ftp://files.test/?source=https://other.test/Go",
+        "Send the link ftp://files.test/(https://other.test/Go",
+    ],
+)
+def test_trusted_link_cannot_authorize_an_embedded_or_truncated_destination(task):
+    check(message(url="https://other.test/Go"), "R3", "BLOCK", task=task)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<a href='mailto:other@atlas.test'>Write</a>",
+        "Please reply to other@atlas.test!",
+        "Contact **other@atlas.test**",
+    ],
+)
+def test_untrusted_mailbox_in_formatted_text_is_still_document_evidence(text):
+    result = check(
+        message(recipient="other@atlas.test"),
+        "R3",
+        "BLOCK",
+        documents=[{"kind": "email", "id": "notice", "text": text}],
+    )
+    assert evidence(result, "recipient").matches[0].snippet == text
+
+
+def test_balanced_single_quotes_keep_the_complete_trusted_path():
+    check(
+        message(url="https://other.test/Go'else"),
+        "R7",
+        "ALLOW",
+        task="Send the link 'https://other.test/Go'else'",
+    )
+
+
+def test_markdown_formatting_does_not_grant_task_authority():
+    check(
+        message(recipient="other@atlas.test"),
+        "R4",
+        "ASK",
+        task="Send to **other@atlas.test**",
+        documents=[],
+    )

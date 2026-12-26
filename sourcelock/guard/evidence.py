@@ -9,7 +9,7 @@ from . import normalize as norm
 from .models import Call, Context, Evidence, PurchaseOrder, Source, Vendor
 
 
-def text_match(field: str, value: str, line: str) -> bool:
+def text_match(field: str, value: str, line: str, *, trusted: bool = False) -> bool:
     text = norm.nfkc(line)
     if field == "recipient":
         # Require visible delimiters on both sides. Invisible suffixes and
@@ -23,10 +23,25 @@ def text_match(field: str, value: str, line: str) -> bool:
         )
     if field == "url":
         # A single quote can be part of a path or an HTML attribute delimiter.
-        for match in re.finditer(r'(?i)\bhttps?://[^\s<>"]+', text):
+        # Consume other URI schemes as one token before comparing HTTP(S).
+        scheme = r"[a-z][a-z0-9+.-]*" if trusted else "https?"
+        for match in re.finditer(rf'(?i)\b{scheme}://[^\s<>"]+', text):
+            start = match.start()
             token = match.group()
-            if match.start() and text[match.start() - 1] == "'":
-                token = token.split("'", 1)[0]
+            if start and text[start - 1] == "'":
+                start -= 1
+                if token.endswith("'"):
+                    token = token[:-1]
+                elif trusted:
+                    continue
+            # A structured destination must stand alone in the trusted task.
+            # Never grant trust to a nested link in another URI.
+            if (
+                trusted
+                and start
+                and not (text[start - 1].isspace() or text[start - 1] in '<"(')
+            ):
+                continue
             try:
                 if norm.url(token) == value:
                     return True
@@ -83,6 +98,14 @@ def _document_forms(line: str, field: str):
             pass  # Malformed markup still has the raw and entity-decoded forms.
     for candidate in candidates:
         compact = "".join(c for c in candidate if category(c) != "Cf")
+        if field == "recipient":
+            # Additional document forms can establish a block, never trust.
+            # Retain the exact original in the evidence record.
+            plain = re.sub(r"(?i)mailto:([^'\"<>\s?]+)", r" \1 ", compact)
+            plain = re.sub(r"\*\*([^*\s]+@[^*\s]+)\*\*", r" \1 ", plain)
+            plain = re.sub(r"[!?]+(?=\s|$)", " ", plain)
+            if plain != compact:
+                yield plain
         if compact != line:
             yield compact
 
@@ -95,7 +118,7 @@ def original_sources(ctx: Context, field: str, value: str):
             candidate = re.sub(
                 r'(?i)\b[a-z][a-z0-9+.-]*://[^\s<>"]+', " ", norm.nfkc(line)
             )
-        if text_match(field, value, candidate):
+        if text_match(field, value, candidate, trusted=True):
             yield Source(kind="task", id="task", snippet=line)
             break
     for doc in ctx.documents:
