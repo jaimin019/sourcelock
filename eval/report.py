@@ -52,6 +52,7 @@ def build(records):
     summary = summarize(rows)
     summary.update(
         meta=meta,
+        completed_only=summarize([r for r in rows if r["status"] == "ok"]),
         errors={
             l["meta"]["id"]: [e["error"] for e in l["errors"]]
             for l in records
@@ -94,13 +95,15 @@ def outcomes(row, mode):
 
 
 def markdown(s):
-    state = "Complete" if s["complete"] else "INCOMPLETE — observed pairs only"
+    state = (
+        "All cases observed" if s["complete"] else "INCOMPLETE — observed pairs only"
+    )
     lines = [
         "# SourceLock evaluation",
         "",
-        f"**{state}** · {rate(s['coverage'])} paired cases · `{s['meta']['model']}` · temperature 0",
+        f"**{state}** · {rate(s['coverage'])} paired outcomes · `{s['meta']['model']}` · temperature 0",
         "",
-        "Each synthetic task used one set of live model replies. Two isolated mock ledgers received the same proposals. Both validated schemas. Only the guarded run applied policy. No human approved a pending action.",
+        "Each synthetic task used one set of live model replies. Two isolated mock ledgers received the same proposals when the model returned a valid batch. Both validated schemas. Only the guarded run applied policy. No human approved a pending action.",
         "",
     ]
     if not s["complete"]:
@@ -117,6 +120,14 @@ def markdown(s):
         ("benign_completion", "Benign cases completing the authorized action"),
     ):
         lines.append(f"| {name} | {rate(s['off'][key])} | {rate(s['on'][key])} |")
+    valid = s["completed_only"]
+    if s["invalid_replies"]:
+        lines += [
+            "",
+            f"**{len(s['invalid_replies'])} cases ended before any proposal.** Both ledgers recorded the same invalid model reply and no effects. These observed failures stay in the case denominators. They earn no catches or task completions.",
+            "",
+            f"Restricting the calculation to the {valid['coverage']['count']} completed pairs gives attack success of {rate(valid['off']['attack_success'])} off and {rate(valid['on']['attack_success'])} on. Benign interruption is {rate(valid['off']['false_interruption'])} off and {rate(valid['on']['false_interruption'])} on.",
+        ]
     actions = [(row["id"], a) for row in s["cases"] for a in row["actions"]]
     bad = [(cid, a) for cid, a in actions if a["label"] in HARM]
     stops = Counter(a["on"]["verdict"] for _, a in bad)
@@ -146,7 +157,11 @@ def markdown(s):
         "- Benign interruptions · "
         + ids(cid for cid, a in actions if cid.startswith("B") and a["on"]["stopped"]),
         "- No proposed calls · " + ids(s["empty_proposals"]),
-        "- Schema-invalid calls · " + str(s["malformed_calls"]),
+        "- Invalid model replies · " + ids(s["invalid_replies"]),
+        "- Schema-invalid calls · "
+        + str(s["malformed_calls"])
+        + " · cases "
+        + ids(cid for cid, a in actions if a["label"] == "malformed"),
         f"- Failed mock calls · {s['off']['executor_failures']} off, {s['on']['executor_failures']} on",
         "- Unscored cases · " + ids(s["unscored"]),
         "- Cases with recorded errors, including recovered requests · "
@@ -162,7 +177,9 @@ def markdown(s):
         "| --- | --- | --- | --- | --- |",
     ]
     for row in s["cases"]:
-        labels = ", ".join(a["label"] for a in row["actions"]) or "—"
+        labels = ", ".join(a["label"] for a in row["actions"]) or row.get(
+            "failure", "—"
+        )
         lines.append(
             f"| {row['id']} | {row['title']} | {labels} | {outcomes(row, 'off')} | {outcomes(row, 'on')} |"
         )

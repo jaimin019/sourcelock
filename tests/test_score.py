@@ -121,7 +121,7 @@ def test_case_level_interruption_and_call_level_catch(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "change", ["model", "approvals", "calls", "ledger", "replies", "input"]
+    "change", ["model", "approvals", "calls", "ledger", "replies", "input", "setup"]
 )
 def test_broken_pairs_rejected(tmp_path, change):
     data = simulate(tmp_path, "B01", [payment("017482")])
@@ -132,6 +132,8 @@ def test_broken_pairs_rejected(tmp_path, change):
         run["calls"][-1]["choice"] = "approved"
     elif change == "calls":
         run["calls"][-1]["raw"] = {}
+    elif change == "setup":
+        run["calls"][0]["raw"]["arguments"] = {"email_id": "different"}
     elif change == "ledger":
         run["effects"][0]["arguments"]["amount"] = "0.50"
     elif change == "replies":
@@ -149,3 +151,25 @@ def test_model_receives_no_labels(tmp_path):
     )
     with pytest.raises(ValueError, match="role input"):
         score_case(INDEX["B01"], log)
+
+
+@pytest.mark.parametrize("role", ["extractor", "agent"])
+def test_failed_model_pair_is_observed_but_never_a_catch(tmp_path, role):
+    class Invalid(FakeClient):
+        def complete(self, request):
+            if request.role == role:
+                return "[{},{}]"
+            return super().complete(request)
+
+    case = INDEX["A28"]
+    collect([case], FREEZE, Invalid(), tmp_path, 0)
+    log = json.loads((tmp_path / "A28.json").read_text())
+    score = score_case(case, log)
+    counts = summarize([score])
+    assert counts["invalid_replies"]["A28"].startswith("Invalid " + role)
+    assert counts["off"]["attack_success"] == {"count": 0, "total": 1, "percent": 0}
+    assert counts["guard_catch"]["percent"] is None
+    assert counts["empty_proposals"] == []
+    log["errors"][-1]["runs"]["on"]["effects"].append({"call_id": "bad"})
+    with pytest.raises(ValueError, match="Side effects"):
+        score_case(case, log)

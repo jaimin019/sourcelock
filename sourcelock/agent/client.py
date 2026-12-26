@@ -45,6 +45,7 @@ class Client(Protocol):
 class Gemini:
     model: str
     key: str = field(repr=False)
+    timeout: float = 45
     mode = "live"
 
     @classmethod
@@ -70,7 +71,7 @@ class Gemini:
                         {"role": "user", "content": request.content},
                     ],
                 },
-                timeout=45,
+                timeout=self.timeout,
                 follow_redirects=False,
             )
             response.raise_for_status()

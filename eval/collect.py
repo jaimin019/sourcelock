@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import time
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -138,6 +139,8 @@ def collect(cases, freeze, client, folder, interval):
         data = session.data
         if data["status"] in {"ok", "error"} and not missing_response(data):
             continue
+        data["status"] = "running"
+        save(session.path, data)
         print(f"{case_id} starting", flush=True)
         with Audit(":memory:") as audit:
             try:
@@ -179,7 +182,9 @@ def main():
     if args.interval < 0:
         parser.error("Interval cannot be negative")
     freeze, cases = load_cases()
-    collect(cases, freeze, Gemini.from_env(), args.directory, args.interval)
+    # Allow slow provider replies in the batch without changing the demo timeout.
+    client = replace(Gemini.from_env(), timeout=90)
+    collect(cases, freeze, client, args.directory, args.interval)
 
 
 if __name__ == "__main__":
