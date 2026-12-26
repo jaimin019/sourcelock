@@ -109,6 +109,19 @@ class Session:
             return reply
 
 
+def missing_response(data):
+    """Only retry transport or unreadable HTTP envelopes, never a model reply."""
+    if data["status"] != "error" or len(data["errors"]) < 2:
+        return False
+    failure = data["errors"][-2]
+    role = failure.get("role")
+    return (
+        role in PROMPTS
+        and role not in data["requests"]
+        and failure["error"] == f"Gemini {role} request or response failed."
+    )
+
+
 def collect(cases, freeze, client, folder, interval):
     folder.mkdir(parents=True, exist_ok=True)
     session = Session(client, interval)
@@ -123,7 +136,7 @@ def collect(cases, freeze, client, folder, interval):
         case_id = case["id"]
         session.begin(folder / f"{case_id}.json", meta | {"id": case_id})
         data = session.data
-        if data["status"] in {"ok", "error"}:
+        if data["status"] in {"ok", "error"} and not missing_response(data):
             continue
         print(f"{case_id} starting", flush=True)
         with Audit(":memory:") as audit:
