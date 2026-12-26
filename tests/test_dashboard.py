@@ -277,6 +277,8 @@ def test_page_export_has_only_public_assets_and_both_review_outcomes(tmp_path):
     build(tmp_path)
     assert {p.name for p in tmp_path.iterdir()} == {
         "index.html",
+        "watch.html",
+        "demo.mp4",
         "style.css",
         "app.js",
         "summary.json",

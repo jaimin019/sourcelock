@@ -54,6 +54,8 @@ def build(destination):
     )
     (destination / "index.html").write_text(html)
     for src in [
+        "submission/demo.mp4",
+        "submission/watch.html",
         "web/app.js",
         "web/style.css",
         "deploy/walkthrough.js",
