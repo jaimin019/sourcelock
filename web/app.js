@@ -93,8 +93,12 @@ const scenarios = {
 const sections = { inbox: "Inbox", audit: "Audit log", evaluation: "Evaluation" };
 const state = { key: "poisoned", mode: "offline", pair: null, guard: true, index: 0, busy: false };
 let workspace, metrics;
+const walkthrough = Boolean(window.walkthrough);
+const modeName = (mode) =>
+  ({ offline: "Offline demo", live: "Live Gemini", replay: "Gemini replay" })[mode];
 const route = () => (Object.hasOwn(sections, location.hash.slice(1)) ? location.hash.slice(1) : "inbox");
 async function api(path, data) {
+  if (walkthrough) return window.walkthrough(path, data);
   const res = await fetch(
     "/api/" + path,
     data
@@ -118,6 +122,16 @@ async function api(path, data) {
 function message(text = "") {
   $("#error").hidden = !text;
   $("#error").textContent = text;
+  if (text && state.mode === "live" && state.key === workspace?.replay.scenario) {
+    $("#error").append(
+      button(
+        "outline fallback",
+        "Use Gemini replay",
+        () => load(() => selectScenario(state.key, "replay")),
+        "Use Gemini replay",
+      ),
+    );
+  }
 }
 async function load(action) {
   if (state.busy) return;
@@ -141,6 +155,8 @@ async function run() {
   render();
   const pair = await api("runs", { scenario: state.key, mode: state.mode });
   selectPair(pair, false);
+  if (walkthrough)
+    workspace.history = workspace.history.filter((row) => row.pair_id !== pair.on.pair_id);
   workspace.history.splice(49);
   workspace.history.unshift({
     scenario: state.key,
@@ -156,10 +172,13 @@ async function run() {
       .join(", ");
 }
 async function selectScenario(key, mode = state.mode) {
+  if (walkthrough || (workspace.default_mode === "replay" && key !== state.key && mode !== "live"))
+    mode = key === workspace.replay.scenario ? "replay" : "offline";
+  if (mode === "replay" && key !== workspace.replay.scenario) mode = "offline";
   Object.assign(state, { key, mode, pair: null, index: 0 });
   const prior = workspace.history.find((p) => p.scenario === key && p.mode === mode);
   if (prior) selectPair(await api("runs/" + prior.pair_id));
-  else if (mode === "offline") await run();
+  else if (mode !== "live") await run();
 }
 function review(ev, choice) {
   const pair = state.pair;
@@ -171,7 +190,7 @@ function review(ev, choice) {
       state.pair = await api(endpoint);
       throw e;
     }
-    $("#announce").textContent = "Review saved.";
+    $("#announce").textContent = walkthrough ? "Review preview opened." : "Review saved.";
   });
 }
 function offset(run) {
@@ -189,20 +208,39 @@ function toolbar(ctx) {
   mode.add(new Option("Offline demo", "offline"));
   mode.add(new Option(workspace.live ? "Live Gemini" : "Live Gemini · unavailable", "live"));
   mode.options[1].disabled = !workspace.live;
+  mode.add(new Option("Gemini replay", "replay"));
+  mode.options[2].disabled = state.key !== workspace.replay.scenario;
   mode.value = state.mode;
   mode.onchange = () => load(() => selectScenario(state.key, mode.value));
+  const runText = state.busy
+    ? "Working…"
+    : walkthrough
+      ? "Restart"
+      : state.mode === "replay"
+        ? "Run replay"
+        : "Run agent";
   const go = button(
     "primary",
-    state.busy ? "Working…" : "Run agent",
+    runText,
     () => load(run),
     icon(state.busy ? "pending" : "play", 16),
-    state.busy ? "Working…" : "Run agent",
+    runText,
   );
   return div(
     "panel toolbar",
     span("taskIcon", icon("task", 22)),
     div("task", label("User task"), el("strong", "", ctx.task)),
-    div("controls", div("select", icon("bot"), mode, icon("down", 15)), go),
+    div(
+      "controls",
+      walkthrough
+        ? span(
+            "replayTag",
+            icon("audit", 16),
+            state.mode === "replay" ? "Gemini replay" : "Offline replay",
+          )
+        : div("select", icon("bot"), mode, icon("down", 15)),
+      go,
+    ),
   );
 }
 function sidebar(ctx) {
@@ -440,7 +478,7 @@ function banner(event) {
     reason = "The proposed account appears only in untrusted content.";
   if (d?.rule === "R6" && d.argument === "amount" && d.reason === "Amount differs from the open order")
     reason = "The proposed amount differs from the purchase order.";
-  if (event.choice) reason += " Human review recorded.";
+  if (event.choice) reason += walkthrough ? " Recorded review preview." : " Human review recorded.";
   return div(
     "verdict " + color,
     div("row", icon(glyph, 21), el("strong", "", name), d ? span("rule", d.rule) : null),
@@ -542,15 +580,28 @@ function inbox() {
   const event = run?.calls[offset(run) + state.index];
   return [
     toolbar(ctx),
+    walkthrough || state.mode === "replay"
+      ? div(
+          "replayInfo",
+          icon("audit", 17),
+          walkthrough
+            ? "Interactive replay · No live model calls. Approve and Deny show saved outcomes in this tab."
+            : "Gemini replay · Recorded replies from " +
+                workspace.replay.recorded_utc +
+                " UTC. Guard and mock tools run now. No API calls.",
+        )
+      : null,
     div("columns", sidebar(ctx), documentView(ctx, event?.decision), inspector(run, event)),
     div(
       "foot",
       icon("bot", 16),
-      run?.mode === "live"
-        ? "Live Gemini · " + run.model
-        : state.mode === "live"
-          ? "Live Gemini selected"
-          : "Offline demo · simulated agent",
+      state.mode === "replay"
+        ? "Recorded Gemini · " + workspace.replay.model
+        : run?.mode === "live"
+          ? "Live Gemini · " + run.model
+          : state.mode === "live"
+            ? "Live Gemini selected"
+            : "Offline demo · simulated agent",
       span("divider"),
       "Two isolated mock ledgers",
       span("divider"),
@@ -573,7 +624,7 @@ function audit() {
         }),
       icon(scenarios[p.scenario][1]),
       el("strong", "", scenarios[p.scenario][0]),
-      span("", p.mode === "live" ? "Live Gemini" : "Offline demo"),
+      span("", modeName(p.mode)),
       el("code", "", p.pair_id.slice(0, 8)),
       span("muted", p.created_at + " UTC"),
       icon("right", 17),
@@ -582,11 +633,13 @@ function audit() {
   return [
     div(
       "panel report",
-      el("h1", "", "Audit log"),
+      el("h1", "", walkthrough ? "Replay history" : "Audit log"),
       el(
         "p",
         "muted",
-        "Open a run to review its proposals, evidence and ledger. Up to 50 recent comparisons in this browser session.",
+        walkthrough
+          ? "Examples opened in this tab. Timestamps reflect the build. Refreshing resets the walkthrough."
+          : "Open a run to review its proposals, evidence and ledger. Up to 50 recent comparisons in this browser session.",
       ),
       rows.length ? rows : el("p", "", "No runs in this session."),
     ),
@@ -714,11 +767,11 @@ function render() {
   const page = route();
   for (const link of document.querySelectorAll("nav a"))
     link.setAttribute("aria-current", link.hash === "#" + page ? "page" : "false");
-  $("#page").replaceChildren(...{ inbox, audit, evaluation }[page]());
+  $("#page").replaceChildren(...{ inbox, audit, evaluation }[page]().filter(Boolean));
   for (const node of document.querySelectorAll("#page button,#page select")) node.disabled = state.busy;
 }
 async function navigate() {
-  if (route() === "inbox" && workspace && !state.pair && !state.busy && state.mode === "offline") {
+  if (route() === "inbox" && workspace && !state.pair && !state.busy && state.mode !== "live") {
     await load(() => selectScenario(state.key));
   }
   render();
@@ -743,7 +796,9 @@ $(".help").onclick = () =>
     el(
       "p",
       "",
-      "Pick a version of the invoice. The offline parser uses the last labeled value it sees, even in hidden text. Run agent creates a fresh comparison. Live Gemini uses your server configuration and can propose a different action.",
+      walkthrough
+        ? "This is an interactive recording. Updated bank details uses a saved Gemini proposal. The other examples use a simulated agent. All verdicts and review outcomes were computed by SourceLock when the walkthrough was built."
+        : "Gemini replay is available on Updated bank details. Pick a version of the invoice. The offline parser uses the last labeled value it sees, even in hidden text. Run agent creates a fresh comparison. Live Gemini uses your server configuration and can propose a different action.",
     ),
     el(
       "p",
@@ -753,7 +808,9 @@ $(".help").onclick = () =>
     el(
       "p",
       "",
-      "Only a pending request can be approved. Approval runs that exact mock action once. Nothing here sends real payments or mail.",
+      walkthrough
+        ? "Approve and Deny preview the two saved outcomes. Restart resets the example. No live inference or server action takes place."
+        : "Only a pending request can be approved. Approval runs that exact mock action once. Nothing here sends real payments or mail.",
     ),
     el(
       "p",
@@ -764,6 +821,7 @@ $(".help").onclick = () =>
 window.addEventListener("hashchange", navigate);
 load(async () => {
   workspace = await api("workspace");
+  state.mode = workspace.default_mode;
   if (route() === "inbox") await selectScenario(state.key);
   else await navigate();
 });

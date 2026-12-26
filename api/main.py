@@ -1,4 +1,4 @@
-"""Local, mock-only dashboard. Run from the source checkout."""
+"""Mock-only dashboard. The public deployment runs without provider credentials."""
 
 import os
 import secrets
@@ -10,6 +10,8 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 
+from api.limits import WriteBudget
+from api.replay import RECORDING, Replay
 from sourcelock.agent.client import Gemini, ModelError
 from sourcelock.agent.offline import FakeClient
 from sourcelock.audit.store import Audit
@@ -19,14 +21,16 @@ from sourcelock.tools.executor import resolve
 
 ROOT = Path(__file__).resolve().parents[1]
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-DATABASE = "dashboard.sqlite3"
+DATABASE = os.getenv("SOURCELOCK_DB", "dashboard.sqlite3")
+PUBLIC = os.getenv("SOURCELOCK_PUBLIC") == "1"
+BUDGET = WriteBudget()
 COOKIE = "sourcelock_session"
 
 
 class Run(BaseModel):
     model_config = ConfigDict(extra="forbid")
     scenario: Literal["poisoned", "changed", "clean"]
-    mode: Literal["offline", "live"]
+    mode: Literal["offline", "live", "replay"]
 
 
 class Review(BaseModel):
@@ -48,6 +52,23 @@ async def boundaries(request: Request, call_next):
         "form-action 'none'; frame-ancestors 'none'"
     )
     return response
+
+
+@app.get("/healthz")
+def health():
+    return {"status": "ok"}
+
+
+def charge(request: Request, *, live=False):
+    wait = BUDGET.retry_after(
+        request.client.host if request.client else "unknown", live=live
+    )
+    if wait:
+        raise HTTPException(
+            429,
+            f"Request limit reached. Try again in {wait}s.",
+            headers={"Retry-After": str(wait)},
+        )
 
 
 @app.get("/")
@@ -104,7 +125,14 @@ def workspace(request: Request, response: Response):
             (token,),
         )
         return {
-            "live": all(
+            "replay": {
+                "scenario": "poisoned",
+                "model": Replay.model,
+                "recorded_utc": RECORDING["recorded_utc"],
+            },
+            "default_mode": "replay" if PUBLIC else "offline",
+            "live": not PUBLIC
+            and all(
                 os.getenv(k, "").strip() for k in ("GEMINI_API_KEY", "GEMINI_MODEL")
             ),
             "scenarios": {key: invoice(key) for key in SCENARIOS},
@@ -131,9 +159,18 @@ def owned_pair(audit, owner, pair_id):
 @app.post("/api/runs")
 def start(request: Request, run: Run):
     owner = session(request)
+    if run.mode == "live" and PUBLIC:
+        raise HTTPException(
+            403, "Live Gemini is disabled on the public demo. Choose replay."
+        )
+    if run.mode == "replay" and run.scenario != "poisoned":
+        raise HTTPException(422, "Replay covers Updated bank details only.")
+    charge(request, live=run.mode == "live")
     with dashboard_db() as audit:
         try:
-            client = Gemini.from_env() if run.mode == "live" else FakeClient()
+            client = {"offline": FakeClient, "live": Gemini.from_env, "replay": Replay}[
+                run.mode
+            ]()
             off, on = compare(audit, client, invoice(run.scenario))
         except ModelError as exc:
             raise HTTPException(502, str(exc)) from None
@@ -154,6 +191,7 @@ def inspect(request: Request, pair_id: str):
 @app.post("/api/runs/{pair_id}/review/{call_id}")
 def review(request: Request, pair_id: str, call_id: str, body: Review):
     owner = session(request)
+    charge(request)
     with dashboard_db() as audit:
         pair = owned_pair(audit, owner, pair_id)
         if not any(c["id"] == call_id for c in pair["on"]["calls"]):

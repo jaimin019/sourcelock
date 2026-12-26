@@ -1231,3 +1231,34 @@ dialog::backdrop {
     margin: 0;
   }
 }
+.replayInfo,
+.replayTag {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: #513ac5;
+  font-size: 13px;
+  font-weight: 550;
+}
+.replayInfo {
+  margin: -6px 4px 16px;
+}
+.replayTag {
+  background: var(--light);
+  padding: 10px 13px;
+  border-radius: 9px;
+}
+.fallback {
+  display: inline-flex;
+  background: #fff;
+  margin-left: 10px;
+}
+@media (max-width: 740px) {
+  .replayInfo {
+    font-size: 12px;
+    margin-top: 0;
+  }
+  .replayTag {
+    padding-inline: 8px;
+  }
+}
