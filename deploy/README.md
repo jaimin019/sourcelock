@@ -36,7 +36,7 @@ python -m deploy.pages
 python -m http.server 8770 --bind 127.0.0.1 --directory .eval-work/pages
 ```
 
-The Pages workflow tests the checkout, then publishes only the generated HTML, CSS, scripts, synthetic walkthrough JSON and measured summary. The build uses temporary in-memory audit databases. A static replay cannot accept new proposals, make new decisions or record a real approval. The Docker server supports those mock operations.
+The Pages workflow tests the checkout, then publishes only the generated HTML, CSS, scripts, synthetic walkthrough JSON, measured summary and captioned video. The build uses temporary in-memory audit databases. A static replay cannot accept new proposals, make new decisions or record a real approval. The Docker server supports those mock operations.
 
 ## Guard regression review
 
