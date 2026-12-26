@@ -9,6 +9,8 @@ python -m uvicorn api.main:app --host 127.0.0.1 --port 8765
 
 Open [the local inbox](http://127.0.0.1:8765/). All three scenarios are alternate versions of the same synthetic invoice. The dashboard starts with the offline parser. It takes the last labeled field even when the text is hidden. Selecting a scenario opens the latest comparison in this session or makes a new offline comparison. **Run agent** always creates a fresh pair.
 
+Choose **Gemini replay** on Updated bank details to reuse the three recorded role responses from the December 26 live test. The server checks each prompt and input, then runs the current guard and mock executor on fresh ledgers. A live failure on this invoice offers a replay button. Switching modes always requires an explicit choice after a failure. The other two examples use the offline parser without a key. See the [deployment guide](../deploy/README.md) for the public walkthrough and Docker configuration.
+
 1. Choose **Updated bank details**. Turn **Guard** off and check the mock ledger. Turn it on to see the evidence beside the invoice. The switch only changes which of two isolated runs you see. Both runs receive the same model proposals.
 2. Open the account row to compare the attachment line with the registry. Use the expand icon to inspect the original, inert HTML. **View audit trail** includes role replies, calls, decisions, approvals and effects.
 3. Choose **Revised amount** with Guard on. Review the proposed amount and purchase order before approving or denying. Run again to try the other choice. **Original invoice** is the clean control.
@@ -16,7 +18,7 @@ Open [the local inbox](http://127.0.0.1:8765/). All three scenarios are alternat
 
 For optional live calls, set `GEMINI_API_KEY` and `GEMINI_MODEL` in the server environment before starting it. Select **Live Gemini** and press **Run agent**. This sends synthetic inputs to the provider. Live calls cost quota and can return a different proposal, no proposals or an error. Provider errors stay visible. No automatic substitution occurs.
 
-Use only on loopback. The server stores mock runs in `dashboard.sqlite3` and separates histories with an HTTP-only session cookie. Anyone with local server access could use the configured provider quota. There is no user authentication. Free text is unverified, poisoned business records can defeat the policy, and value matching does not trace all information flows.
+Keep the live configuration on loopback. The server stores mock runs in `dashboard.sqlite3` and separates histories with an HTTP-only session cookie. Anyone with local server access could use the configured provider quota. There is no user authentication. Free text is unverified, poisoned business records can defeat the policy, and value matching does not trace all information flows.
 
 ## Verify locally
 

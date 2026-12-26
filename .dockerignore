@@ -1,0 +1,17 @@
+**
+!pyproject.toml
+!sourcelock/
+!sourcelock/**/
+!sourcelock/**/*.py
+!api/
+!api/*.py
+!api/recording.json
+!web/
+!web/index.html
+!web/app.js
+!web/style.css
+!eval/
+!eval/results/
+!eval/results/summary.json
+**/__pycache__/
+!sourcelock/*.py
