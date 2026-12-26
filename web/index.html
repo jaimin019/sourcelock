@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SourceLock · Invoice agent</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <a class="brand" href="#inbox" aria-label="SourceLock inbox">
+          <svg viewBox="0 0 36 40" width="32" height="36" aria-hidden="true">
+            <path fill="#6146eb" d="M18 1 34 7v12q0 12-16 20Q2 31 2 19V7Z" />
+            <path fill="#4932ca" d="M18 39Q2 31 2 19V7l16-6Z" />
+            <path fill="none" stroke="#fff" stroke-width="2.6" d="M13 18v-4a5 5 0 0110 0v4" />
+            <rect fill="white" x="10" y="16" width="16" height="12" rx="3" />
+            <path stroke="#5140dd" stroke-width="2.5" stroke-linecap="round" d="M18 21v2" /></svg
+          >SourceLock
+        </a>
+        <nav aria-label="Main"></nav>
+        <div class="safety"><span></span> Mock tools only</div>
+        <button class="help" aria-label="How it works" title="How it works"></button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="error" role="alert" hidden></div>
+      <div id="page"><p>Opening the invoice workspace…</p></div>
+      <div role="status" class="sr" id="announce"></div>
+    </main>
+    <dialog aria-labelledby="dialog-title"><div class="dialogBody"></div></dialog>
+    <noscript>Enable JavaScript to inspect the mock runs.</noscript>
+  </body>
+</html>
