@@ -146,7 +146,19 @@ def resolve(audit: Audit, call_id: str, *, approve: bool) -> dict:
         original = Decision.model_validate_json(row["decision"])
         checked = evaluate(json.loads(row["raw"]), ctx, call_id=call_id)
         if approve and (checked != original or checked.verdict != "ASK"):
-            raise ValueError("The pending call has changed")
+            reason = "The evidence changed."
+            if checked.call != original.call:
+                reason = "The proposed arguments changed."
+            elif isinstance(checked.call, PayCall):
+                initial = Context.model_validate_json(row["context"])
+                if ctx.orders != initial.orders:
+                    reason = (
+                        "The purchase order was paid while this request was pending."
+                    )
+            raise ValueError(
+                f"Approval refused. {reason} Deny the pending request and review the ledger "
+                "before starting a new demo."
+            )
         db.execute(
             "INSERT INTO reviews(call_id,choice) VALUES (?,?)",
             (call_id, "approved" if approve else "denied"),

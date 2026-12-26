@@ -129,7 +129,7 @@ def test_edited_review_snapshot_rejected(audit):
             "UPDATE calls SET raw=? WHERE id=?",
             (json.dumps(pay(amount="422")), pending["id"]),
         )
-    with pytest.raises(ValueError, match="changed"):
+    with pytest.raises(ValueError, match="arguments changed.*Deny"):
         resolve(audit, pending["id"], approve=True)
     assert not audit.report(run)["effects"]
     assert audit.event(pending["id"])["choice"] is None
@@ -358,7 +358,7 @@ def test_stale_approval_after_payment_can_only_be_denied(audit):
     run = new_run(audit, ["pay"])
     pending = submit(audit, run, pay(amount="421"))
     assert submit(audit, run, pay())["result"]["order_id"] == "PO-1048"
-    with pytest.raises(ValueError, match="changed"):
+    with pytest.raises(ValueError, match="order was paid.*Deny"):
         resolve(audit, pending["id"], approve=True)
     assert resolve(audit, pending["id"], approve=False)["status"] == "denied"
     assert len(audit.report(run)["effects"]) == 1
