@@ -1,12 +1,14 @@
 name: Publish interactive replay
 on:
   push:
-    branches: [main, m5/deployment]
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
@@ -25,6 +27,7 @@ jobs:
         with:
           path: .eval-work/pages
   publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:
