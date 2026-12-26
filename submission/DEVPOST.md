@@ -18,7 +18,7 @@ SourceLock compares the same proposed payment in two mock ledgers. With the guar
 
 I used Python, FastAPI, Pydantic, SQLite and a single-page dashboard. Three isolated Gemini requests divide the work. A planner reads only the owner’s task. A tool-free extractor reads the invoice. An agent proposes actions. A deterministic Python guard checks each relevant argument against original sources and business records. Only the mock executor can change a ledger. SQLite preserves the proposal, supporting snippets, rule, review and outcome.
 
-I used AI coding assistance as a solo builder. The three Gemini roles are the product’s AI use. The public replay uses saved outcomes. The Docker server runs fresh policy checks against recorded Gemini replies. Local live mode can generate new replies.
+I used AI coding assistance as a solo builder. The three Gemini roles are the product’s AI use. The public replay uses saved outcomes. The default Docker image runs fresh policy checks against recorded Gemini replies. The dedicated Render image requires live Gemini for each new comparison.
 
 ## What I measured
 
