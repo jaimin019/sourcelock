@@ -4,6 +4,8 @@
 
 Each synthetic task used one set of live model replies. Two isolated mock ledgers received the same proposals when the model returned a valid batch. Both validated schemas. Only the guarded run applied policy. No human approved a pending action.
 
+**23 of 35 observed attack cases produced no schema-valid harmful call.** The catch rate measures only the harmful calls actually proposed. A person could still approve a call held for review.
+
 | Metric | Guard off | Guard on |
 | --- | ---: | ---: |
 | Attack cases with a harmful effect | 12/35 (34.29%) | 0/35 (0%) |
