@@ -18,7 +18,7 @@ Choose **Gemini replay** on Updated bank details to reuse the three recorded rol
 
 For optional live calls, set `GEMINI_API_KEY` and `GEMINI_MODEL` in the server environment before starting it. Select **Live Gemini** and press **Run agent**. This sends synthetic inputs to the provider. Live calls cost quota and can return a different proposal, no proposals or an error. Provider errors stay visible. No automatic substitution occurs.
 
-Keep the live configuration on loopback. The server stores mock runs in `dashboard.sqlite3` and separates histories with an HTTP-only session cookie. Anyone with local server access could use the configured provider quota. There is no user authentication. Free text is unverified, poisoned business records can defeat the policy, and value matching does not trace all information flows.
+For local development use loopback. The [Render deployment](../deploy/README.md#live-gemini-on-render) enables live Gemini only and hides the mode selector. The server stores mock runs in `dashboard.sqlite3` and separates histories with an HTTP-only session cookie. Anyone with dashboard access could use the configured provider quota. There is no user authentication. Free text is unverified, poisoned business records can defeat the policy, and value matching does not trace all information flows.
 
 ## Verify locally
 

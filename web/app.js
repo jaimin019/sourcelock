@@ -122,7 +122,7 @@ async function api(path, data) {
 function message(text = "") {
   $("#error").hidden = !text;
   $("#error").textContent = text;
-  if (text && state.mode === "live" && state.key === workspace?.replay.scenario) {
+  if (text && state.mode === "live" && state.key === workspace?.replay?.scenario) {
     $("#error").append(
       button(
         "outline fallback",
@@ -173,9 +173,10 @@ async function run() {
 }
 async function selectScenario(key, mode = state.mode) {
   if (walkthrough || (workspace.default_mode === "replay" && key !== state.key && mode !== "live"))
-    mode = key === workspace.replay.scenario ? "replay" : "offline";
-  if (mode === "replay" && key !== workspace.replay.scenario) mode = "offline";
+    mode = key === workspace.replay?.scenario ? "replay" : "offline";
+  if (mode === "replay" && key !== workspace.replay?.scenario) mode = "offline";
   Object.assign(state, { key, mode, pair: null, index: 0 });
+  if (workspace.live_only) return;
   const prior = workspace.history.find((p) => p.scenario === key && p.mode === mode);
   if (prior) selectPair(await api("runs/" + prior.pair_id));
   else if (mode !== "live") await run();
@@ -209,7 +210,7 @@ function toolbar(ctx) {
   mode.add(new Option(workspace.live ? "Live Gemini" : "Live Gemini · unavailable", "live"));
   mode.options[1].disabled = !workspace.live;
   mode.add(new Option("Gemini replay", "replay"));
-  mode.options[2].disabled = state.key !== workspace.replay.scenario;
+  mode.options[2].disabled = state.key !== workspace.replay?.scenario;
   mode.value = state.mode;
   mode.onchange = () => load(() => selectScenario(state.key, mode.value));
   const runText = state.busy
@@ -232,13 +233,15 @@ function toolbar(ctx) {
     div("task", label("User task"), el("strong", "", ctx.task)),
     div(
       "controls",
-      walkthrough
-        ? span(
-            "replayTag",
-            icon("audit", 16),
-            state.mode === "replay" ? "Gemini replay" : "Offline replay",
-          )
-        : div("select", icon("bot"), mode, icon("down", 15)),
+      workspace.live_only
+        ? span("replayTag", icon("bot", 16), workspace.live ? "Live Gemini" : "Gemini unavailable")
+        : walkthrough
+          ? span(
+              "replayTag",
+              icon("audit", 16),
+              state.mode === "replay" ? "Gemini replay" : "Offline replay",
+            )
+          : div("select", icon("bot"), mode, icon("down", 15)),
       go,
     ),
   );
@@ -513,7 +516,9 @@ function inspector(run, event) {
           "p",
           "",
           state.mode === "live"
-            ? "Live mode uses Gemini for this synthetic task."
+            ? state.busy
+              ? "Gemini is planning, extracting invoice fields and proposing actions…"
+              : "Click Run agent to send this synthetic invoice to Gemini. Each run makes up to three model requests."
             : "Run the simulated agent to compare both ledgers.",
         ),
       ),
@@ -798,7 +803,9 @@ $(".help").onclick = () =>
       "",
       walkthrough
         ? "This is an interactive recording. Updated bank details uses a saved Gemini proposal. The other examples use a simulated agent. All verdicts and review outcomes were computed by SourceLock when the walkthrough was built."
-        : "Gemini replay is available on Updated bank details. Pick a version of the invoice. The offline parser uses the last labeled value it sees, even in hidden text. Run agent creates a fresh comparison. Live Gemini uses your server configuration and can propose a different action.",
+        : workspace.live_only
+          ? "Each Run agent click sends the synthetic task to Gemini. The guard and mock executor run on this server. If the provider is unavailable the run stops. No offline fallback is used."
+          : "Gemini replay is available on Updated bank details. Pick a version of the invoice. The offline parser uses the last labeled value it sees, even in hidden text. Run agent creates a fresh comparison. Live Gemini uses your server configuration and can propose a different action.",
     ),
     el(
       "p",

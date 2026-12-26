@@ -74,7 +74,7 @@ python -m uvicorn api.main:app --host 127.0.0.1 --port 8765
 
 Open [the local inbox](http://127.0.0.1:8765/). Offline demo uses a deliberately naive last-field parser. Gemini replay uses three saved replies and fresh policy decisions. For optional live inference, set `GEMINI_MODEL` and `GEMINI_API_KEY` in your server environment before startup. Select **Live Gemini** and press **Run agent**. The app sends synthetic inputs to Gemini’s OpenAI-compatible endpoint. Quota errors are visible. Never commit a key.
 
-For a terminal demo run `sourcelock demo`. See [dashboard instructions](api/README.md) and [Docker, hosting and request limits](deploy/README.md). The public container configuration disables live provider calls.
+For a terminal demo run `sourcelock demo`. See [dashboard instructions](api/README.md) and [Docker, hosting and request limits](deploy/README.md). The [Render blueprint](deploy/README.md#live-gemini-on-render) serves the dashboard and FastAPI together with live Gemini only. The default Dockerfile is a separate key-free demo.
 
 ## Limits and credit
 

@@ -43,6 +43,9 @@ class Browser:
 
 @pytest.fixture
 def browser(tmp_path, monkeypatch):
+    from api.limits import WriteBudget
+
+    monkeypatch.setattr("api.main.BUDGET", WriteBudget())
     monkeypatch.setattr("api.main.DATABASE", tmp_path / "dashboard.sqlite3")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
@@ -294,3 +297,35 @@ def test_page_export_has_only_public_assets_and_both_review_outcomes(tmp_path):
         assert bool(run["effects"]) == (choice == "approve")
         assert run["calls"][-1]["id"] == pending["id"]
         assert run["calls"][-1]["raw"] == pending["raw"]
+
+
+def test_render_requires_live_calls_without_fallback(browser, monkeypatch):
+    browser.start("clean")
+    monkeypatch.setattr("api.main.PUBLIC", True)
+    monkeypatch.setattr("api.main.LIVE_ONLY", True)
+    assert browser.request("/healthz").status_code == 503
+    monkeypatch.setenv("GEMINI_MODEL", "test-model")
+    monkeypatch.setenv("GEMINI_API_KEY", "server-only-example")
+    assert browser.request("/healthz").status_code == 200
+    info = browser.request("/api/workspace").json()
+    assert info["live_only"] and info["live"] and info["default_mode"] == "live"
+    assert info["replay"] is None and info["history"] == []
+    for mode in ["offline", "replay"]:
+        assert (
+            browser.request(
+                "/api/runs", {"mode": mode, "scenario": "poisoned"}
+            ).status_code
+            == 403
+        )
+    monkeypatch.setattr(Gemini, "complete", FakeClient.complete)
+    payload = {"mode": "live", "scenario": "changed"}
+    pair = browser.request("/api/runs", payload).json()
+    assert pair["on"]["mode"] == "live"
+    assert browser.request(review_url(pair), {"choice": "deny"}).status_code == 200
+    assert "server-only-example" not in json.dumps(pair)
+
+    def unavailable(*args):
+        raise ModelError("Gemini unavailable.")
+
+    monkeypatch.setattr(Gemini, "complete", unavailable)
+    assert browser.request("/api/runs", payload).status_code == 502
