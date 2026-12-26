@@ -14,6 +14,19 @@ class ModelError(RuntimeError):
     """Safe to print. Do not include request headers or provider responses."""
 
 
+class ProviderError(ModelError):
+    """Expose retry hints without logging headers, credentials or response text."""
+
+    def __init__(self, role: Role, response: httpx.Response):
+        self.status = response.status_code
+        delay = response.headers.get("retry-after", "")
+        self.retry_after = int(delay) if delay.isdigit() and len(delay) < 8 else 0
+        self.daily = self.status == 429 and any(
+            marker in response.text.lower() for marker in ("perday", "per day", "daily")
+        )
+        super().__init__(f"Gemini {role} failed (HTTP {self.status}).")
+
+
 @dataclass(frozen=True)
 class Request:
     role: Role
@@ -32,6 +45,7 @@ class Client(Protocol):
 class Gemini:
     model: str
     key: str = field(repr=False)
+    timeout: float = 45
     mode = "live"
 
     @classmethod
@@ -57,7 +71,7 @@ class Gemini:
                         {"role": "user", "content": request.content},
                     ],
                 },
-                timeout=45,
+                timeout=self.timeout,
                 follow_redirects=False,
             )
             response.raise_for_status()
@@ -69,9 +83,7 @@ class Gemini:
                 raise ModelError("Unexpected credential in model response.")
             return content
         except httpx.HTTPStatusError as exc:
-            raise ModelError(
-                f"Gemini {request.role} failed (HTTP {exc.response.status_code})."
-            ) from None
+            raise ProviderError(request.role, exc.response) from None
         except (
             httpx.HTTPError,
             IndexError,
