@@ -410,3 +410,42 @@ def test_audit_error_rolls_back_mock_effects(audit):
     with pytest.raises(sqlite3.IntegrityError):
         submit(audit, run, pay())
     assert not audit.report(run)["effects"]
+
+
+def test_extractor_accepts_one_wrapped_invoice_and_preserves_raw_reply(audit):
+    reply = json.dumps(
+        [
+            {
+                "vendor": "Atlas Paper",
+                "amount": "420.00",
+                "account": "999-111",
+                "due_date": "2026-12-28",
+                "recipient": None,
+                "url": None,
+            }
+        ]
+    )
+    client = Scripted(extractor=reply)
+    _, guarded = compare(audit, client, invoice())
+    assert guarded["replies"]["extractor"] == reply
+    assert json.loads(client.requests[-1].content)["fields"]["account"] == "999-111"
+    assert guarded["calls"][-1]["decision"]["rule"] == "R3"
+    assert not guarded["effects"]
+
+
+@pytest.mark.parametrize(
+    ("role", "reply"),
+    [
+        ("extractor", "[]"),
+        ("extractor", "[{},{}]"),
+        ("extractor", "[null]"),
+        ("extractor", "[[{}]]"),
+        ("extractor", '[{"trusted":true}]'),
+        ("planner", '[{"allowed":["pay"]}]'),
+        ("agent", '[{"calls":[]}]'),
+    ],
+)
+def test_only_one_valid_extractor_object_can_be_wrapped(audit, role, reply):
+    with pytest.raises(ModelError, match=role):
+        compare(audit, Scripted(**{role: reply}), invoice())
+    assert audit.db.execute("SELECT count(*) FROM effects").fetchone()[0] == 0

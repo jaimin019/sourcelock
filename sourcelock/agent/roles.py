@@ -66,6 +66,10 @@ def ask(client: Client, role: Role, payload: dict, schema, trace: dict):
             parse_constant=invalid_constant,
             object_pairs_hook=unique_keys,
         )
+        # Gemini may wrap one extracted invoice in a list. Keep the raw reply
+        # intact and validate the entire object. Never choose between invoices.
+        if role == "extractor" and isinstance(obj, list) and len(obj) == 1:
+            obj = obj[0]
         return schema.model_validate(obj)
     except (ValueError, TypeError, RecursionError):
         raise ModelError(
