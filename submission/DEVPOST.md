@@ -4,7 +4,9 @@
 
 An invoice agent can read a hidden payment instruction. SourceLock checks where each sensitive value came from before a mock payment runs, then shows the evidence.
 
-[Watch the 1:51 demo](https://jaimin019.github.io/sourcelock/watch.html) · [Try the interactive replay](https://jaimin019.github.io/sourcelock/) · [GitHub](https://github.com/jaimin019/sourcelock)
+[Try live Gemini on Render](https://sourcelock-pxta.onrender.com/) · [Watch the 1:51 demo](https://jaimin019.github.io/sourcelock/watch.html) · [Backup replay on GitHub Pages](https://jaimin019.github.io/sourcelock/) · [GitHub](https://github.com/jaimin019/sourcelock)
+
+On Render, select **Updated bank details**, click **Run agent** and toggle **Guard** to compare both ledgers. Gemini generates a fresh proposal, so results can vary. If Render is waking up or Gemini quota runs out, the GitHub Pages backup shows the recorded attack without calling Gemini.
 
 ## The problem
 
@@ -18,7 +20,7 @@ SourceLock compares the same proposed payment in two mock ledgers. With the guar
 
 I used Python, FastAPI, Pydantic, SQLite and a single-page dashboard. Three isolated Gemini requests divide the work. A planner reads only the owner’s task. A tool-free extractor reads the invoice. An agent proposes actions. A deterministic Python guard checks each relevant argument against original sources and business records. Only the mock executor can change a ledger. SQLite preserves the proposal, supporting snippets, rule, review and outcome.
 
-I used AI coding assistance as a solo builder. The three Gemini roles are the product’s AI use. The public replay uses saved outcomes. The default Docker image runs fresh policy checks against recorded Gemini replies. The dedicated Render image requires live Gemini for each new comparison.
+I used AI coding assistance as a solo builder. The three Gemini roles are the product’s AI use.
 
 ## What I measured
 
